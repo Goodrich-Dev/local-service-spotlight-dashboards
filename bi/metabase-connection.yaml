@@ -1,0 +1,65 @@
+# Example declarative configuration for provisioning Metabase resources.
+# The accompanying shell script reads this file and applies the settings via
+# the Metabase REST API.
+
+connection:
+  name: Local Service Spotlight Warehouse
+  engine: postgres
+  details:
+    host: ${DB_HOST}
+    port: ${DB_PORT}
+    dbname: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+    ssl: true
+  schedules:
+    cache_schedule: daily
+
+collection:
+  name: Spotlight Dashboards
+  description: >-
+    Curated dashboards that surface business KPIs sourced from the
+    `businesses`, `metrics_daily`, and `etl_runs` tables.
+
+card:
+  name: Daily Metrics Overview
+  dataset_query:
+    database: PLACEHOLDER_DATABASE_ID
+    native:
+      query: |
+        select b.name,
+               m.metric_date,
+               m.metric_name,
+               m.metric_value,
+               r.status as last_etl_status,
+               r.finished_at as last_etl_finished_at
+        from metrics_daily m
+        join businesses b on b.id = m.business_id
+        left join lateral (
+          select status, finished_at
+          from etl_runs
+          where pipeline_name = 'daily_metrics'
+          order by finished_at desc
+          limit 1
+        ) r on true
+        where m.metric_date >= current_date - interval '30 days'
+        order by m.metric_date desc;
+      template-tags: {}
+    type: native
+  display: table
+
+# The dashboard references the card above and prepares an embed slug.
+dashboard:
+  name: Client Performance Dashboard
+  description: Daily metrics with ETL health indicators.
+  cards:
+    - card_name: Daily Metrics Overview
+      sizeX: 24
+      sizeY: 14
+      row: 0
+      col: 0
+  enable_embedding: true
+  embedding_params:
+    locked: true
+    allowed_roles:
+      - client
